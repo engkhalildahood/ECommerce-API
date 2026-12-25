@@ -43,7 +43,7 @@
     async function loadDashboardData() {
         try {
             // جلب البيانات من الـ API (تأكد من تعديل الـ Port ليتناسب مع مشروع الـ API لديك عند التشغيل)
-            const response = await fetch('http://localhost:5000/api/dashboard/stats'); 
+            const response = await fetch('http://localhost:5042/api/dashboard/stats'); 
             const data = await response.json();
 
             // توزيع الأرقام على الشاشة
