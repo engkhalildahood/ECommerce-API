@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    # A temporary SQL Server that exists only while this job runs.
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: CiOnly_Passw0rd
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P CiOnly_Passw0rd -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build ECommerceSolution.slnx --configuration Release
+      - run: dotnet test ECommerce.Tests/ECommerce.Tests.csproj --configuration Release --no-build --verbosity normal
+      - name: Run the API against SQL Server
+        env:
+          ConnectionStrings__DefaultConnection: Server=localhost,1433;Database=ECommerceDashboardDb;User Id=sa;Password=CiOnly_Passw0rd;TrustServerCertificate=True;
+        run: |
+          dotnet run --project ECommerce.API --configuration Release --no-build --launch-profile http &
+          curl --retry 30 --retry-delay 2 --retry-connrefused --fail --silent http://localhost:5042/api/dashboard/stats | tee stats.json
+          jq -e '.totalSales == 4970 and .totalOrders == 6 and .lowStockProducts == 1 and .topProductNames[0] == "Running Shoes" and .topProductSalesCount == [5,3,2,1]' stats.json
